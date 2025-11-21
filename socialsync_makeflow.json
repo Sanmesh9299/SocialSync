@@ -1,0 +1,207 @@
+{
+  "name": "SocialSync Automation Workflow",
+  "flow": [
+    {
+      "id": 1,
+      "module": "webhook",
+      "version": 1,
+      "name": "Receive Topic",
+      "description": "Receives { \"topic\": \"...\", \"userId\": \"...\", \"numDrafts\": 1-3 } from MCP",
+      "parameters": {
+        "method": "POST",
+        "payload": true
+      },
+      "connections": [],
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http",
+      "version": 1,
+      "name": "Search Articles",
+      "description": "Performs a web search for the given topic using Serper API",
+      "parameters": {
+        "method": "GET",
+        "url": "https://google.serper.dev/search?q={{topic}}",
+        "headers": {
+          "X-API-KEY": "YOUR_SERPER_API_KEY"
+        }
+      },
+      "connections": [
+        {
+          "source": 1,
+          "target": 2
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 200,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "google-vertex-ai",
+      "version": 1,
+      "name": "Choose Best Link",
+      "description": "Selects the most relevant article link for the topic using Gemini AI",
+      "parameters": {
+        "model": "gemini-pro",
+        "prompt": "Given these search results, choose the single most relevant article link for the topic '{{topic}}'. Return only the URL."
+      },
+      "connections": [
+        {
+          "source": 2,
+          "target": 3
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 400,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http",
+      "version": 1,
+      "name": "Fetch Article Content",
+      "description": "Retrieves the content of the selected article using ScraperAPI",
+      "parameters": {
+        "method": "GET",
+        "url": "{{bestLink}}",
+        "headers": {
+          "apikey": "YOUR_SCRAPER_API_KEY"
+        }
+      },
+      "connections": [
+        {
+          "source": 3,
+          "target": 4
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "module": "google-vertex-ai",
+      "version": 1,
+      "name": "Generate Tweet Drafts",
+      "description": "Creates {{1.numDrafts}} engaging tweet drafts from the article content using Gemini AI",
+      "parameters": {
+        "model": "gemini-pro",
+        "prompt": "Summarize this article and create exactly {{1.numDrafts}} engaging tweet drafts. Each tweet must be under 280 characters, include relevant emojis and hashtags. Return the result as a valid JSON array where each object has: {\"content\": \"tweet text\", \"hashtags\": [\"tag1\", \"tag2\"], \"mentions\": []}. Return ONLY the JSON array, nothing else."
+      },
+      "connections": [
+        {
+          "source": 4,
+          "target": 5
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 800,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "google-sheets",
+      "version": 1,
+      "name": "Log to Sheet",
+      "description": "Logs the topic, best link, tweet drafts, and timestamp to Google Sheets",
+      "parameters": {
+        "spreadsheetId": "YOUR_SPREADSHEET_ID",
+        "range": "Sheet1!A:F",
+        "values": [
+          [
+            "{{topic}}",
+            "{{bestLink}}",
+            "{{tweet1}}",
+            "{{tweet2}}",
+            "{{tweet3}}",
+            "{{timestamp}}"
+          ]
+        ]
+      },
+      "connections": [
+        {
+          "source": 5,
+          "target": 6
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 1000,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "http",
+      "version": 1,
+      "name": "Send Preview to MCP",
+      "description": "Sends the generated tweet drafts to MCP for preview",
+      "parameters": {
+        "method": "POST",
+        "url": "https://yourmcpserver.com/preview",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "userId": "{{userId}}",
+          "topic": "{{topic}}",
+          "articleLink": "{{bestLink}}",
+          "drafts": [
+            "{{tweet1}}",
+            "{{tweet2}}",
+            "{{tweet3}}"
+          ]
+        }
+      },
+      "connections": [
+        {
+          "source": 6,
+          "target": 7
+        }
+      ],
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    }
+  }
+}
